@@ -1,30 +1,30 @@
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { useState, useEffect } from "react";
+// Course detail — fetched from Supabase by id
 
-const API_URL = "https://raw.githubusercontent.com/code-with-dev-imran/BSSE24/main/api/courses.json";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useState, useEffect } from "react";
+import { FontAwesome } from "@expo/vector-icons";
+import { supabase } from "../../lib/supabase";
 
 export default function CourseDetail() {
   const { id } = useLocalSearchParams();
+  const router = useRouter();
   const [course, setCourse] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch(API_URL);
-        if (!res.ok) throw new Error("Request failed: " + res.status);
-        const courses = await res.json();
-        const found = courses.find((c) => c.id === id);
-        setCourse(found || null);
-      } catch (e) {
-        setError(e.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
+    // Fetch single course by id
+    supabase
+      .from("courses")
+      .select("*")
+      .eq("id", id)
+      .single()
+      .then(({ data, error }) => {
+        if (error) setError(error.message);
+        else setCourse(data);
+      })
+      .finally(() => setLoading(false));
   }, [id]);
 
   if (loading) return <ActivityIndicator style={styles.center} size="large" />;
@@ -37,13 +37,32 @@ export default function CourseDetail() {
   if (!course)
     return (
       <View style={styles.screen}>
-        <Text style={styles.body}>No course found with id {id}.</Text>
+        <Text style={styles.body}>No course found.</Text>
       </View>
     );
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: course.code }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: course.code,
+          // Edit button in header
+          headerRight: () => (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/add-update-course",
+                  params: { id: course.id },
+                })
+              }
+              style={{ marginRight: 16 }}
+            >
+              <FontAwesome name="pencil" size={20} color="#7C3AED" />
+            </Pressable>
+          ),
+        }}
+      />
 
       <Text style={styles.title}>{course.title}</Text>
       <Text style={styles.code}>{course.code}</Text>
@@ -51,11 +70,11 @@ export default function CourseDetail() {
       <View style={styles.card}>
         <View style={styles.row}>
           <Text style={styles.label}>Instructor</Text>
-          <Text style={styles.value}>{course.instructor}</Text>
+          <Text style={styles.value}>{course.instructor || "—"}</Text>
         </View>
         <View style={styles.row}>
           <Text style={styles.label}>Semester</Text>
-          <Text style={styles.value}>{course.semester}</Text>
+          <Text style={styles.value}>{course.semester || "—"}</Text>
         </View>
         <View style={styles.row}>
           <Text style={styles.label}>Credits</Text>
@@ -63,8 +82,12 @@ export default function CourseDetail() {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Description</Text>
-      <Text style={styles.body}>{course.description}</Text>
+      {course.description && (
+        <>
+          <Text style={styles.sectionTitle}>Description</Text>
+          <Text style={styles.body}>{course.description}</Text>
+        </>
+      )}
     </View>
   );
 }

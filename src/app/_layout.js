@@ -18,14 +18,15 @@ function RootStack() {
   }
 
   return (
-    <Stack screenOptions={{headerStyle: {backgroundColor: "#000"},
-        headerTintColor: "#fff",
+    <Stack screenOptions={{headerStyle: {backgroundColor: "#fff"},
+        headerTintColor: "#000",
     headerShown: false
     }} >
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profile" options={{ headerShown: true, title: "Profile" }} />
         <Stack.Screen name="course/[id]" />
+        <Stack.Screen name="add-update-course" options={{ headerShown: true }} />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="(auth)/sign-in" />

@@ -12,7 +12,7 @@ export default function TabLayout() {
                     <FontAwesome name="book" size={22} color={color} />
                 ),
                 headerRight: () => (
-                    <Pressable onPress={() => router.push("/add-course")} style={{ marginRight: 16 }}>
+                    <Pressable onPress={() => router.push("/add-update-course")} style={{ marginRight: 16 }}>
                         <FontAwesome name="plus" size={22} color="#7C3AED" />
                     </Pressable>
                 ),
