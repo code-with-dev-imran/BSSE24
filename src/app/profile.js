@@ -1,19 +1,97 @@
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  View,
 } from "react-native";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
+import { decode } from "base64-arraybuffer";
+import { AuthContext } from "../context/AuthContext";
+import { supabase } from "../lib/supabase";
 
 export default function Profile() {
   const [form, setForm] = useState({ name: "", email: "", password: "", description: "" });
 
   const [errors, setErrors] = useState({});
+
+  const { user } = useContext(AuthContext);
+  const path = `${user.id}/profile.jpeg`; // the folder is the user id
+  const [photoUrl, setPhotoUrl] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [permission, requestPermission] = ImagePicker.useMediaLibraryPermissions();
+
+  // READ: runs when the screen opens.
+  useEffect(() => {
+    // The bucket is private, so ask for a link that works for one hour.
+    supabase.storage
+      .from("photos")
+      .createSignedUrl(path, 60 * 60)
+      .then(({ data, error }) => {
+        // "Object not found" only means no picture has been uploaded yet.
+        if (error && !error.message.includes("not found")) {
+          Alert.alert("Could not load picture", error.message);
+        }
+        setPhotoUrl(data?.signedUrl ?? null);
+        setBusy(false);
+      });
+  }, []);
+
+  async function choosePhoto() {
+    // 1. ASK, at the moment of use
+    if (!permission.granted) {
+      const answer = await requestPermission();
+      if (!answer.granted) {
+        if (answer.canAskAgain) {
+          Alert.alert("Permission needed", "We need your photos to set a profile picture.");
+        } else {
+          // The box will not appear again. Only Settings can change it.
+          Alert.alert("Permission needed", "Allow photo access in Settings.", [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open Settings", onPress: () => Linking.openSettings() },
+          ]);
+        }
+        return;
+      }
+    }
+
+    // 2. GET a picture from the gallery
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+    });
+    if (result.canceled) return;
+
+    // 3. SEND it to Supabase Storage
+    const asset = result.assets[0];
+    const oldPhoto = photoUrl;
+    setPhotoUrl(asset.uri); // show the chosen picture straight away
+    setBusy(true);
+    try {
+      const base64 = await new File(asset.uri).base64();
+      const { error } = await supabase.storage.from("photos").upload(path, decode(base64), {
+        contentType: asset.mimeType ?? "image/jpeg",
+        upsert: true, // replace the old picture
+      });
+      if (error) throw error;
+    } catch (e) {
+      setPhotoUrl(oldPhoto); // it was not saved, so put the old one back
+      Alert.alert("Upload failed", e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function update(key, text) {
     setForm((old) => ({ ...old, [key]: text }));
@@ -49,6 +127,23 @@ export default function Profile() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.heading}>Profile</Text>
+
+        <Pressable
+          style={styles.photoWrapper}
+          onPress={choosePhoto}
+          disabled={busy || !permission}
+        >
+          <View style={styles.photoCircle}>
+            {photoUrl ? (
+              <Image source={photoUrl} style={styles.photo} />
+            ) : busy ? (
+              <ActivityIndicator />
+            ) : (
+              <Text style={styles.noPhoto}>No photo</Text>
+            )}
+          </View>
+          <Text style={styles.photoLink}>{busy ? "Please wait..." : "Choose a picture"}</Text>
+        </Pressable>
 
         <Text style={styles.label}>Name <Text style={styles.star}>*</Text></Text>
         <TextInput
@@ -119,6 +214,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#1B2027",
   },
+  photoWrapper: { alignItems: "center", marginVertical: 8 },
+  photoCircle: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D5DAE0",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  photo: { width: "100%", height: "100%" },
+  noPhoto: { fontSize: 13, color: "#6B7684" },
+  photoLink: { marginTop: 8, fontSize: 14, fontWeight: "600", color: "#7C3AED" },
   star: { color: "#D93025" },
   multiline: { minHeight: 100 },
   error: { fontSize: 13, color: "#D93025", marginTop: 4 },
